@@ -16,6 +16,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Review bots on owned GitHub pull requests | [Contribution review bots](#contribution-review-bots-configcontribution-review-bots) |
 | Stopping idle workers while a PR awaits review, and cleanup on merge | [Park on review](#park-on-review) |
 | Disk reclaimed from a finished task's pool slot | [Pool slot reclaim](#pool-slot-reclaim-configreclaim-pool-slots) |
+| Running a remote home's no-mistakes gate on the primary | [Gate relay](#gate-relay-configgate-relay--configgate-on-primary) |
 | Per-run overrides and tuning | [Environment variables](#environment-variables) |
 
 ## FM_HOME
@@ -1968,6 +1969,18 @@ The map is home-local and is not inherited by secondmate homes.
 When the file is absent, routing falls back to registry entries that name the site, and treats a site only a project's own docs mention as unconfirmed evidence.
 A malformed line or an unregistered project is an error rather than a guess, and two projects sharing the deciding entry are reported as ambiguous.
 Snapshots and their metadata live under `<home>/.lavish/snapshots/`; `bin/fm-lavish-url.sh` owns the matching order, the snapshot record, and the routing output.
+
+## Gate relay (config/gate-relay / config/gate-on-primary)
+
+Two optional, local, gitignored files let a remote second mate's no-mistakes validation run on the primary; [Gate on the primary](remote-secondmates.md#gate-on-the-primary) owns the design and setup.
+
+- `config/gate-relay` in the primary's home lists the remote second-mate ids whose gate this primary serves, one per line, with `#` comments.
+  A route that is not listed is never polled.
+- `config/gate-on-primary` in the remote second mate's own home is an empty marker.
+  While it exists, `bin/fm-brief.sh` renders no-mistakes ship briefs with the relay command in place of the local `no-mistakes` setup and commands.
+
+Neither file is inherited into secondmate homes.
+`FM_GATE_RUNNER_INTERVAL` (poll seconds, default 20) and `FM_GATE_RUNNER_MAX` (concurrent requests, default 3) tune the runner, and [`bin/fm-gate-runner.sh`](../bin/fm-gate-runner.sh) owns the rest.
 
 ## Home brief include (config/brief-include.md)
 
