@@ -670,6 +670,10 @@
       "audience": "agent-runtime"
     },
     {
+      "path": ".agents/skills/integrate/SKILL.md",
+      "audience": "agent-runtime"
+    },
+    {
       "path": ".agents/skills/lavish-url/SKILL.md",
       "audience": "agent-runtime"
     },
