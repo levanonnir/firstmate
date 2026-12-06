@@ -17,6 +17,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Stopping idle workers while a PR awaits review, and cleanup on merge | [Park on review](#park-on-review) |
 | Disk reclaimed from a finished task's pool slot | [Pool slot reclaim](#pool-slot-reclaim-configreclaim-pool-slots) |
 | Running a remote home's no-mistakes gate on the primary | [Gate relay](#gate-relay-configgate-relay--configgate-on-primary) |
+| Who owns petit-core feature launches, and the launch board credential | [Feature launches](#feature-launches-datalaunchmode-configlaunch-boardenv) |
 | Per-run overrides and tuning | [Environment variables](#environment-variables) |
 
 ## FM_HOME
@@ -497,6 +498,22 @@ A compacted primary still picks up pending wakes and decisions from disk, becaus
 
 This feature does not set `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` or any other autocompact setting.
 `bin/fm-warm-compact-lib.sh` owns the guards, with coverage in [`tests/fm-warm-compact.test.sh`](../tests/fm-warm-compact.test.sh) and the opt-in live guard [`tests/fm-warm-compact-herdr-live-e2e.test.sh`](../tests/fm-warm-compact-herdr-live-e2e.test.sh).
+
+## Feature launches (data/launch/mode, config/launch-board.env)
+
+The `/launch` skill ([`.agents/skills/launch/SKILL.md`](../.agents/skills/launch/SKILL.md)) reads the home's launch mode from the first word of `data/launch/mode`:
+
+| Value | Effect |
+| --- | --- |
+| absent or `off` | No daily launch sweep; `/launch` still answers when invoked. |
+| `shadow` | The daily sweep reports only, beside another launch owner, and files nothing. |
+| `owner` | This home owns launches: the sweep files pilot and verdict asks and dispatches launch work. |
+
+`data/launch/last-sweep` holds the date of the last daily sweep, so a sweep runs at most once a day.
+Handing launches back to another owner is setting the mode to `off` or `shadow`; nothing else in the home changes.
+
+`config/launch-board.env` holds `GH_TOKEN` for a GitHub App installation scoped to the Feature launches project, allowed to change item fields only.
+Without it the sweep leaves the board alone; the captain's own GitHub login is never used for the board.
 
 ## Backlog backend (.tasks.toml / config/backlog-backend)
 
