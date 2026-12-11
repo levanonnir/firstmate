@@ -83,7 +83,7 @@ test_task_tmp_server_is_stopped_and_removed_and_others_are_spared() {
   mine=$(start_postmaster "$tasktmp/pg")
   other=$(start_postmaster "$dir/other-task/pg")
   started "$mine"; started "$other"
-  out=$(FM_SCRATCH_PG_STOP_GRACE=5 "$REAP" t1 "$dir/state/t1.inbox" "$tasktmp" 2>&1) \
+  out=$("$REAP" t1 "$dir/state/t1.inbox" "$tasktmp" 2>&1) \
     || fail "the reaper failed: $out"
   gone_within "$mine" 5 || fail "the task's own scratch server survived the reaper"
   assert_contains "$out" "stopped scratch Postgres $mine for task t1 and removed its data directory $tasktmp/pg" \
@@ -108,7 +108,7 @@ test_environment_marks_only_this_homes_task() {
     FM_TASK_ID=t2 "FM_TASK_INBOX=/homes/b/state/t2.inbox"
   fake_proc "$proc" "$outside" / \
     FM_TASK_ID=t2 "FM_TASK_INBOX=/homes/a/state/t2.inbox"
-  out=$(FM_PROC_ROOT_OVERRIDE="$proc" FM_SCRATCH_PG_STOP_GRACE=5 "$REAP" t2 /homes/a/state/t2.inbox 2>&1) \
+  out=$(FM_PROC_ROOT_OVERRIDE="$proc" "$REAP" t2 /homes/a/state/t2.inbox 2>&1) \
     || fail "the reaper failed: $out"
   gone_within "$mine" 5 || fail "a server carrying this task's id and inbox survived the reaper"
   assert_absent "$dir/claude/scratchpad/pgdata" "the env-marked scratch data directory was kept"
@@ -133,7 +133,7 @@ test_a_term_and_int_ignoring_server_is_killed_before_its_data_goes() {
   disown "$pid" 2>/dev/null || true
   printf '%s\n' "$pid" >> "$STARTED"
   started "$pid"
-  out=$(FM_SCRATCH_PG_STOP_GRACE=1 "$REAP" t3 "$dir/state/t3.inbox" "$tasktmp" 2>&1) \
+  out=$("$REAP" t3 "$dir/state/t3.inbox" "$tasktmp" 2>&1) \
     || fail "the reaper failed: $out"
   gone_within "$pid" 5 || fail "a server ignoring the shutdown request survived the reaper"
   assert_absent "$tasktmp/pg" "the stubborn server's data directory was kept after it was killed"
@@ -150,7 +150,7 @@ test_real_proc_environment_on_linux() {
   mine=$(start_postmaster "$dir/mine/pgdata" FM_TASK_ID=t4 "FM_TASK_INBOX=$dir/state/t4.inbox")
   stranger=$(start_postmaster "$dir/stranger/pgdata" FM_TASK_ID=t4 "FM_TASK_INBOX=$dir/other/t4.inbox")
   started "$mine"; started "$stranger"
-  out=$(FM_SCRATCH_PG_STOP_GRACE=5 "$REAP" t4 "$dir/state/t4.inbox" 2>&1) || fail "the reaper failed: $out"
+  out=$("$REAP" t4 "$dir/state/t4.inbox" 2>&1) || fail "the reaper failed: $out"
   gone_within "$mine" 5 || fail "a server whose real environment marks this task survived"
   assert_absent "$dir/mine/pgdata" "the real-env scratch data directory was kept"
   kill -0 "$stranger" 2>/dev/null || fail "a server marked for another home's task was stopped"

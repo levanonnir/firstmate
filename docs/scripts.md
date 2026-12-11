@@ -33,6 +33,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-gate-spool.sh`       | Queue a remote home's no-mistakes requests durably for the primary and relay each result back to the worker |
 | `fm-gate-runner.sh`      | Serve remote homes' queued no-mistakes requests on this primary, and install its macOS LaunchAgent |
 | `fm-bounded-run.sh`      | Run one test, build, or validation command under a hard wall-clock limit that kills its whole process group |
+| `fm-runaway-test-sweep.sh` | Kill this user's test process groups that ran past the hard cap without `fm-bounded-run.sh`; the watcher runs it in remote second-mate homes |
 | [`fm-backlog-handoff.sh`](../bin/fm-backlog-handoff.sh) | Move queued backlog items into a secondmate home; its header owns route-specific wake outcomes and retries |
 | `fm-backlog-receive.sh`  | Idempotently ingest one confined remote handoff outbox through tasks-axi             |
 | `fm-captain-hold.sh`     | Hold tasks for the captain, record the captain's answers, gate investigation completion, settle declared holds from forge PR evidence, and report record divergence between the status log and the backlog |

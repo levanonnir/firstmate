@@ -68,13 +68,7 @@
 #       signals and the reap (the Claude and Pi CLIs do this for every tool
 #       command they run), so it ends only through the command's own TERM
 #       handling; that is what the grace is for, and a command KILLed after
-#       the grace can leave such a descendant running.
-#       FM_EXEC_TIMED_REAP_GROUP=1 (consumed, never passed to the command)
-#       makes the perl watchdog also end the group when the command exits on
-#       its own before the bound: any member still alive (a pool worker whose
-#       parent died) gets TERM, then KILL after <grace-seconds>. The exit
-#       status stays the command's own. The timeout/gtimeout fallback cannot
-#       reap after exit. With
+#       the grace can leave such a descendant running. With
 #       no perl, timeout, or gtimeout on the host it refuses with 127 rather
 #       than run unbounded: there is no bash fallback, because a monitor-mode
 #       watchdog cannot replace the caller.
@@ -340,7 +334,7 @@ fm_timed_out() {  # <status>
 # which keeps the bound off perl's platform-dependent syscall-restart signal
 # semantics and off the drift of counting sleep intervals.
 fm_exec_timed() {  # <seconds> <grace-seconds> <command...>
-  local seconds=${1:-} grace=${2:-} value owner reap timeout_path
+  local seconds=${1:-} grace=${2:-} value owner timeout_path
   for value in "$seconds" "$grace"; do
     case "$value" in
       '' | 0* | *[!0-9]*)
@@ -355,12 +349,10 @@ fm_exec_timed() {  # <seconds> <grace-seconds> <command...>
     exit 125
   fi
   owner=${FM_EXEC_TIMED_OWNER_PID:-$$}
-  reap=0
-  [ "${FM_EXEC_TIMED_REAP_GROUP:-}" != 1 ] || reap=1
-  unset FM_EXEC_TIMED_OWNER_PID FM_EXEC_TIMED_REAP_GROUP
+  unset FM_EXEC_TIMED_OWNER_PID
   if command -v perl >/dev/null 2>&1; then
     exec perl -MPOSIX=WNOHANG,setpgid -MTime::HiRes=time -e '
-      my ($bound, $grace, $owner, $shell_parent, $reap) = (shift, shift, shift, shift, shift);
+      my ($bound, $grace, $owner, $shell_parent) = (shift, shift, shift, shift);
       # exec preserves the shell PID, including in Bash 3.2 subshells where
       # BASHPID is unavailable. Keep the pre-exec parent for startup races.
       $owner = $shell_parent if $owner == $$;
@@ -386,16 +378,7 @@ fm_exec_timed() {  # <seconds> <grace-seconds> <command...>
       my $deadline = time + $bound;
       sub finish {
         my $status = shift;
-        if ($kill_at) {
-          kill "KILL", -$pid;
-        } elsif ($reap && kill(0, -$pid)) {
-          # The command exited on its own but left members of its group
-          # behind (parallel test workers whose parent died): end them too.
-          kill "TERM", -$pid;
-          my $until = time + $grace;
-          select undef, undef, undef, 0.05 while kill(0, -$pid) && time < $until;
-          kill "KILL", -$pid;
-        }
+        kill "KILL", -$pid if $kill_at;
         exit 124 if $timed_out;
         exit(($status & 127) ? 128 + ($status & 127) : $status >> 8);
       }
@@ -419,7 +402,7 @@ fm_exec_timed() {  # <seconds> <grace-seconds> <command...>
         }
         select undef, undef, undef, 0.05;
       }
-    ' -- "$seconds" "$grace" "$owner" "$PPID" "$reap" "$@"
+    ' -- "$seconds" "$grace" "$owner" "$PPID" "$@"
   elif timeout_path=$(fm_external_timeout_path); then
     exec "$timeout_path" -k "$grace" "$seconds" "$@"
   fi

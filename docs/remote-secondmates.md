@@ -133,6 +133,10 @@ A worker stops itself once its configured code root stops being a Firstmate chec
 `bin/fm-remote-job-reap-orphans.sh` clears any worker already left behind that way.
 It never touches a worker whose checkout still exists.
 
+A remote second mate's watcher also caps its workers' test runs.
+On its check cadence it runs [`bin/fm-runaway-test-sweep.sh`](../bin/fm-runaway-test-sweep.sh), which kills the whole process group of any test run older than `FM_RUNAWAY_TEST_SECONDS` (one hour by default) that is not already under `fm-bounded-run.sh`.
+The sweep's header owns what counts as a test run and what is never touched.
+
 ### What the remote account must provide
 
 - The remote account must provide the required toolchain, the selected worker runtime, the selected session backend, and credentials that work on that host.

@@ -30,7 +30,7 @@
 #
 # Each match gets SIGINT (Postgres fast shutdown), then SIGKILL - to its whole
 # process group when it leads one - if it is still the same process after
-# FM_SCRATCH_PG_STOP_GRACE seconds (default 10). Its data directory is removed
+# 10 seconds (STOP_GRACE). Its data directory is removed
 # only once the server is gone, and only when the directory is a real directory
 # below /tmp owned by this user that holds a PG_VERSION file.
 # FM_PROC_ROOT_OVERRIDE replaces /proc for tests.
@@ -40,7 +40,7 @@
 # teardown can call it without risking its own outcome.
 set -u
 
-FM_SCRATCH_PG_STOP_GRACE_DEFAULT=10
+STOP_GRACE=10
 
 die() { printf 'fm-scratch-pg-reap: %s\n' "$1" >&2; exit 2; }
 
@@ -50,8 +50,6 @@ TASK_INBOX=$2
 TASK_TMP=${3:-}
 case "$TASK_ID" in ''|*/*|*[[:space:]]*) die "invalid task id: $TASK_ID" ;; esac
 case "$TASK_INBOX" in /*) ;; *) die "task inbox must be an absolute path: $TASK_INBOX" ;; esac
-GRACE=${FM_SCRATCH_PG_STOP_GRACE:-$FM_SCRATCH_PG_STOP_GRACE_DEFAULT}
-case "$GRACE" in ''|0*|*[!0-9]*) GRACE=$FM_SCRATCH_PG_STOP_GRACE_DEFAULT ;; esac
 PROC_ROOT=${FM_PROC_ROOT_OVERRIDE:-/proc}
 
 physical_dir() { ( CDPATH='' cd -- "$1" 2>/dev/null && pwd -P ); }
@@ -95,7 +93,7 @@ alive_as() { # <pid> <identity>
 stop_server() { # <pid> <identity>
   local pid=$1 identity=$2 waited=0 pgid
   kill -INT "$pid" 2>/dev/null || true
-  while alive_as "$pid" "$identity" && [ "$waited" -lt $((GRACE * 10)) ]; do
+  while alive_as "$pid" "$identity" && [ "$waited" -lt $((STOP_GRACE * 10)) ]; do
     sleep 0.1
     waited=$((waited + 1))
   done
