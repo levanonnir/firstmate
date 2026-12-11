@@ -24,7 +24,7 @@ NM_LOG="$TMP_ROOT/nm.log"
 LENOVO_NM_LOG="$TMP_ROOT/lenovo-nm.log"
 mkdir -p "$SB/bin" "$MAC/data" "$MAC/config" "$MAC/state" "$MAC/projects" "$REMOTE/state" "$FAKE" "$TRAP_BIN"
 
-for f in fm-gate-runner.sh fm-gate-spool.sh fm-project-mode.sh fm-secondmate-registry-lib.sh; do
+for f in fm-gate-runner.sh fm-bounded-run.sh fm-timeout-lib.sh fm-gate-spool.sh fm-project-mode.sh fm-secondmate-registry-lib.sh; do
   cp "$ROOT/bin/$f" "$SB/bin/$f"
 done
 cat > "$SB/bin/fm-on.sh" <<EOF
@@ -339,6 +339,21 @@ assert_contains "$(cat "$TMP_ROOT/c13b.err")" "cancelled queued request" "expect
 case "$(cat "$TMP_ROOT/c13b.err")" in *"start it with axi run"*) fail "a successful abort must not advise starting a run" ;; esac
 git -C "$WT" checkout -q fm/t1
 pass "an abort that cancelled a branch's first run reports success"
+
+# --- 14. A hung request is killed at the runner's limit and reported as a timeout --
+: > "$TMP_ROOT/hold-run"
+client axi run > "$TMP_ROOT/c14.out" 2> "$TMP_ROOT/c14.err" &
+R14=$!
+wait_for queued_is 1 || fail "timeout fixture: run not queued"
+FM_GATE_RUNNER_TIMEOUT=1 runner once 2>/dev/null
+wait "$R14"; R14_RC=$?
+rm -f "$TMP_ROOT/hold-run"
+assert_equals 124 "$R14_RC" "a relayed request that outlives the runner's limit"
+assert_contains "$(cat "$TMP_ROOT/c14.err")" "fm-bounded-run: TIMEOUT" "the worker must see why its request ended"
+if pgrep -f "$FAKE/no-mistakes" >/dev/null; then
+  fail "the hung request's no-mistakes process outlived the runner's limit"
+fi
+pass "a hung relayed request is killed at FM_GATE_RUNNER_TIMEOUT and reported to the worker as a timeout"
 
 # --- 8. Service definition ----------------------------------------------------------
 PLIST=$(runner install --print)

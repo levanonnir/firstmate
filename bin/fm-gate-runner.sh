@@ -34,9 +34,17 @@
 # rounds); an answer that may already have been applied is failed with exit 75
 # rather than sent twice.
 #
+# Each request's no-mistakes command runs under bin/fm-bounded-run.sh with a
+# hard limit of FM_GATE_RUNNER_TIMEOUT seconds (default 3600), so a hung drive
+# call is killed with its whole process group and the worker receives exit 124
+# with a TIMEOUT line instead of a slot held forever; the worker's ordinary
+# recovery (re-running `axi run` to reattach) applies, because killing a drive
+# call never stops the daemon's run.
+#
 # Environment: FM_GATE_RUNNER_INTERVAL (poll seconds, default 20),
-# FM_GATE_RUNNER_MAX (concurrent requests, default 3), GIT_SSH_COMMAND (the
-# hardened default disables agent and port forwarding).
+# FM_GATE_RUNNER_MAX (concurrent requests, default 3), FM_GATE_RUNNER_TIMEOUT
+# (per-request limit seconds, default 3600), GIT_SSH_COMMAND (the hardened
+# default disables agent and port forwarding).
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -48,6 +56,7 @@ CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 RUN="${FM_GATE_RUNNER_STATE:-$FM_HOME/state/gate-runner}"
 INTERVAL="${FM_GATE_RUNNER_INTERVAL:-20}"
 MAX_INFLIGHT="${FM_GATE_RUNNER_MAX:-3}"
+REQUEST_TIMEOUT="${FM_GATE_RUNNER_TIMEOUT:-3600}"
 CAP_BYTES=200000
 RUNNER_ID="gate-runner@$(hostname -s 2>/dev/null || echo primary)"
 LABEL=dev.firstmate.gate-runner
@@ -243,7 +252,7 @@ run_request() { # <route> <id> <request-dir>; runs detached or inline
         else
           : > "$dir/exec"
           rc=0
-          ( cd "$wt" && no-mistakes "${REQ_ARGS[@]}" < "$dir/stdin" ) > "$dir/out.txt" 2> "$dir/err.txt" || rc=$?
+          ( cd "$wt" && "$SCRIPT_DIR/fm-bounded-run.sh" --timeout "$REQUEST_TIMEOUT" -- no-mistakes "${REQ_ARGS[@]}" < "$dir/stdin" ) > "$dir/out.txt" 2> "$dir/err.txt" || rc=$?
           write_result "$dir" "$rc" "$dir/out.txt" "$dir/err.txt"
         fi
       fi

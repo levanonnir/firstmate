@@ -5564,6 +5564,73 @@ test_leaked_tasktmp_process_is_reaped() {
   pass "a leaked descendant process rooted under the task's per-task tasktmp is reaped by teardown too"
 }
 
+# Fix 4: the task's scratch Postgres servers under /tmp are stopped and their
+# data removed - one in its tasktmp everywhere, and on Linux one elsewhere in
+# /tmp that carries this task's id and inbox in its environment - while another
+# task's server, including a sibling home's with the same task id, survives.
+test_teardown_stops_only_its_own_scratch_postgres() {
+  local case_dir rc base inbox pid linux=0
+  local -a owned spared
+  case_dir=$(make_case scratch-postgres)
+  write_meta "$case_dir" no-mistakes ship
+  base=$(mktemp -d /tmp/fm-teardown-pg.XXXXXX)
+  base=$(cd "$base" && pwd -P)
+  FM_TEST_CLEANUP_DIRS+=("$base")
+  printf '%s\n' "tasktmp=$base/fm-task-x1" >> "$case_dir/state/task-x1.meta"
+  land_shippable_commit "$case_dir"
+  inbox="$(cd "$case_dir/state" && pwd -P)/task-x1.inbox"
+
+  start_scratch_postmaster() { # <data-dir> [VAR=value...]
+    local data=$1
+    shift
+    mkdir -p "$data"
+    printf '16\n' > "$data/PG_VERSION"
+    # shellcheck disable=SC2016 # the perl script expands its own variables
+    env "$@" perl -e '$SIG{INT} = "DEFAULT"; chdir $ARGV[0] or die;
+      exec { "/bin/bash" } "postgres", "-c", "while :; do sleep 0.2; done"' "$data" \
+      </dev/null >/dev/null 2>&1 &
+    disown "$!" 2>/dev/null || true
+    printf '%s\n' "$!"
+  }
+  owned=("$(start_scratch_postmaster "$base/fm-task-x1/pg")")
+  spared=("$(start_scratch_postmaster "$base/other-task/pg")")
+  if [ -r /proc/self/environ ]; then
+    linux=1
+    owned+=("$(start_scratch_postmaster "$base/claude/scratchpad/pgdata" FM_TASK_ID=task-x1 "FM_TASK_INBOX=$inbox")")
+    spared+=("$(start_scratch_postmaster "$base/sibling/pgdata" FM_TASK_ID=task-x1 "FM_TASK_INBOX=$base/elsewhere/task-x1.inbox")")
+  fi
+  sleep 0.5
+  for pid in "${owned[@]}" "${spared[@]}"; do
+    kill -0 "$pid" 2>/dev/null || fail "scratch-postgres: stand-in postmaster $pid did not start"
+  done
+
+  rc=0
+  run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+
+  for pid in "${owned[@]}"; do
+    if kill -0 "$pid" 2>/dev/null; then
+      kill -KILL "${owned[@]}" "${spared[@]}" 2>/dev/null || true
+      fail "scratch-postgres: the task's own scratch server $pid survived teardown"
+    fi
+  done
+  for pid in "${spared[@]}"; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      kill -KILL "${spared[@]}" 2>/dev/null || true
+      fail "scratch-postgres: teardown stopped another task's scratch server $pid"
+    fi
+  done
+  kill -KILL "${spared[@]}" 2>/dev/null || true
+  expect_code 0 "$rc" "scratch-postgres: teardown should succeed"
+  assert_grep "stopped scratch Postgres ${owned[0]} for task task-x1 and removed its data directory" "$case_dir/stderr" \
+    "scratch-postgres: teardown did not report stopping the task's scratch server"
+  assert_present "$base/other-task/pg/PG_VERSION" "scratch-postgres: another task's data directory was removed"
+  if [ "$linux" -eq 1 ]; then
+    assert_absent "$base/claude/scratchpad/pgdata" "scratch-postgres: the env-marked data directory was kept"
+    assert_present "$base/sibling/pgdata/PG_VERSION" "scratch-postgres: a sibling home's data directory was removed"
+  fi
+  pass "teardown stops and removes only its own task's scratch Postgres servers under /tmp"
+}
+
 test_lsof_absent_reaps_tmux_process_group() {
   local case_dir rc pid path_without_lsof
   case_dir=$(make_case lsof-absent-process-group-reap)
@@ -6858,6 +6925,7 @@ test_another_branchs_parked_run_is_never_touched
 test_own_autonomous_run_is_left_alone
 test_leaked_worktree_process_is_reaped
 test_leaked_tasktmp_process_is_reaped
+test_teardown_stops_only_its_own_scratch_postgres
 test_lsof_absent_reaps_tmux_process_group
 test_lsof_error_refuses_before_removal
 test_reused_pid_identity_is_not_force_killed

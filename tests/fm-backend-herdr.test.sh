@@ -381,6 +381,50 @@ test_version_check_refuses_missing_herdr() {
   pass "fm_backend_herdr_version_check: refuses loudly when herdr is not installed"
 }
 
+# --- hard bound on every herdr CLI call ---------------------------------------
+
+# A herdr client that never answers (an overloaded server) must not outlive
+# FM_BACKEND_HERDR_CLI_TIMEOUT, even when the caller that started it is killed
+# first - the shape of an SSH poll whose local side gave up.
+test_cli_bound_kills_a_hung_call_even_after_its_caller_dies() {
+  local dir fb out status start elapsed hung caller i
+  dir="$TMP_ROOT/cli-bound"; fb="$dir/fakebin"; mkdir -p "$fb"
+  cat > "$fb/herdr" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$$" > "$FM_FAKE_HERDR_PIDFILE"
+exec sleep 300
+SH
+  chmod +x "$fb/herdr"
+
+  start=$(date +%s)
+  out=$( PATH="$fb:$PATH" FM_BACKEND_HERDR_CLI_TIMEOUT=1 FM_FAKE_HERDR_PIDFILE="$dir/hung.pid" \
+    bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_cli fmtest tab list --workspace w1' "$ROOT" 2>&1 )
+  status=$?
+  elapsed=$(( $(date +%s) - start ))
+  assert_equals "$status" 124 "a hung herdr call should fail with the bound's exit status"
+  assert_contains "$out" "herdr tab list did not answer within 1s" "the bound did not name the hung subcommand"
+  [ "$elapsed" -lt 15 ] || fail "a hung herdr call held its caller for ${elapsed}s past a 1s bound"
+  hung=$(cat "$dir/hung.pid")
+  for i in $(seq 1 50); do kill -0 "$hung" 2>/dev/null || break; sleep 0.1; done
+  ! kill -0 "$hung" 2>/dev/null || fail "the hung herdr client $hung outlived its bound"
+
+  PATH="$fb:$PATH" FM_BACKEND_HERDR_CLI_TIMEOUT=2 FM_FAKE_HERDR_PIDFILE="$dir/orphan.pid" \
+    bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_cli fmtest agent get p1' "$ROOT" >/dev/null 2>&1 &
+  caller=$!
+  for i in $(seq 1 50); do [ -s "$dir/orphan.pid" ] && break; sleep 0.1; done
+  hung=$(cat "$dir/orphan.pid" 2>/dev/null || true)
+  [ -n "$hung" ] || fail "the fake herdr client never started"
+  kill -KILL "$caller" 2>/dev/null || true
+  wait "$caller" 2>/dev/null || true
+  kill -0 "$hung" 2>/dev/null || fail "the herdr client died with its caller, so this case proves nothing about the bound"
+  for i in $(seq 1 100); do kill -0 "$hung" 2>/dev/null || break; sleep 0.1; done
+  if kill -0 "$hung" 2>/dev/null; then
+    kill -KILL "$hung" 2>/dev/null || true
+    fail "a herdr client abandoned by its killed caller kept running past its bound"
+  fi
+  pass "fm_backend_herdr_cli: a hung call is killed at FM_BACKEND_HERDR_CLI_TIMEOUT, even after its caller dies"
+}
+
 # --- workspace_label: per-firstmate-HOME resolution (P3, herdr-sm-spaces-k4) -
 
 test_workspace_label_primary_home_no_marker() {
@@ -6536,6 +6580,7 @@ test_canonical_socket_path_refuses_empty_cygpath_output() {
 test_version_check_accepts_current_protocol
 test_version_check_refuses_old_protocol
 test_version_check_refuses_missing_herdr
+test_cli_bound_kills_a_hung_call_even_after_its_caller_dies
 test_workspace_label_primary_home_no_marker
 test_workspace_label_secondmate_home_uses_marker_id
 test_workspace_label_secondmate_marker_trims_whitespace

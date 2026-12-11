@@ -222,6 +222,39 @@ test_a_descendant_holding_the_output_cannot_outlast_the_bound() {
   pass "fm_exec_timed reaps a descendant that would otherwise hold the output past the bound"
 }
 
+# FM_EXEC_TIMED_REAP_GROUP=1: a command that exits on its own before the bound
+# takes the rest of its group with it (pool workers whose parent died), keeps
+# its own exit status, and the opt-in never leaks into the command's
+# environment. Without the opt-in the same leftover survives the command.
+test_reap_group_ends_leftover_members_when_the_command_exits() {
+  local dir rc=0 started elapsed pid leaked
+  dir="$TMP_ROOT/reap-group"
+  mkdir -p "$dir"
+  started=$SECONDS
+  # The positional parameters belong to the bounded shell.
+  # shellcheck disable=SC2016
+  ( . "$ROOT/bin/fm-timeout-lib.sh"
+    FM_EXEC_TIMED_REAP_GROUP=1 PATH=$PERL_ONLY fm_exec_timed 60 1 bash -c '
+      ( trap "" TERM; exec sleep 300 ) &
+      echo $! > "$1"
+      printf "%s" "${FM_EXEC_TIMED_REAP_GROUP:-unset}" > "$2"
+      exit 3
+    ' _ "$dir/pid" "$dir/env" ) || rc=$?
+  elapsed=$((SECONDS - started))
+  [ "$rc" -eq 3 ] || fail "a reaped command did not keep its own exit status (rc=$rc)"
+  [ "$elapsed" -lt 15 ] || fail "reaping a TERM-ignoring leftover took ${elapsed}s"
+  pid=$(cat "$dir/pid")
+  ! kill -0 "$pid" 2>/dev/null || fail "a leftover group member survived its command's exit under FM_EXEC_TIMED_REAP_GROUP=1"
+  [ "$(cat "$dir/env")" = unset ] || fail "FM_EXEC_TIMED_REAP_GROUP leaked into the bounded command"
+
+  # shellcheck disable=SC2016
+  exec_timed "$PERL_ONLY" 60 1 bash -c '( exec sleep 300 ) & echo $! > "$1"' _ "$dir/plain.pid" || true
+  leaked=$(cat "$dir/plain.pid")
+  kill -0 "$leaked" 2>/dev/null || fail "without the opt-in the leftover should survive, so the reap case proves nothing"
+  kill -KILL "$leaked" 2>/dev/null || true
+  pass "fm_exec_timed FM_EXEC_TIMED_REAP_GROUP=1 ends leftover group members when the command exits"
+}
+
 # A TERM delivered to the bounding process itself - a harness tearing down a
 # hook, an operator stopping the caller - reaches the command, and a command
 # that then exits on its own reports its own status, not the bound's.
@@ -1025,6 +1058,7 @@ test_term_ends_a_cooperative_command_at_the_bound
 test_kill_ends_a_term_ignoring_command_after_the_grace
 test_the_bound_replaces_the_calling_shell
 test_a_descendant_holding_the_output_cannot_outlast_the_bound
+test_reap_group_ends_leftover_members_when_the_command_exits
 test_a_signal_to_the_bounding_process_reaches_the_command
 test_a_named_owner_that_is_gone_ends_the_command
 test_an_owner_that_dies_during_startup_ends_the_command

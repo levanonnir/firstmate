@@ -720,6 +720,7 @@ The primary's no-mistakes version, configuration, and agent govern the run.
 - A remote worker's teardown cannot abort a run parked on the primary, because it looks only at the remote host's own gate.
   Abort it through `fm-gate-spool.sh nm --project <name> -- axi abort` from the worktree first.
 - Only the output the runner returns is visible to the worker; each stream is capped at 200,000 bytes.
+- Each request runs under a hard time limit that kills its whole process group and returns exit 124 with a `TIMEOUT` line; the worker reattaches with `axi run` ([`fm-gate-runner.sh` header](../bin/fm-gate-runner.sh) owns the limit).
 - `direct-PR` and `local-only` tasks are unaffected and never use the relay.
 - `forge=gerrit` is not supported: the relay refuses `axi sync`, which a Gerrit no-mistakes task needs to finish.
 - Worktrees and `refs/gate` refs under `state/gate-runner/` grow with each task branch and are not cleaned up; pruning them is a known follow-up.
