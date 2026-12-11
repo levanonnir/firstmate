@@ -1,0 +1,24 @@
+--- healthy lab server: fm_backend_herdr_cli fm-lab-nmto-34002-4969 tab list
+{"id":"cli:tab:list","result":{"tabs":[],"type":"tab_list"}}
+
+rc=0
+--- kill -STOP lab server 34047 (simulates an overloaded/wedged herdr server)
+--- FM_BACKEND_HERDR_CLI_TIMEOUT=4 fm_backend_herdr_cli fm-lab-nmto-34002-4969 tab list
+error: herdr tab list did not answer within 4s; its process group was killed (FM_BACKEND_HERDR_CLI_TIMEOUT)
+rc=124 elapsed=4s
+--- FM_BACKEND_HERDR_CLI_TIMEOUT=4 fm_backend_herdr_cli fm-lab-nmto-34002-4969 agent list
+error: herdr agent list did not answer within 4s; its process group was killed (FM_BACKEND_HERDR_CLI_TIMEOUT)
+rc=124 elapsed=4s
+--- leftover herdr client processes for this session:
+(none)
+--- contrast: unbounded raw 'herdr tab list --session fm-lab-nmto-34002-4969' against the frozen server (backgrounded, checked after 6s)
+raw client 48267 still hanging after 6s (this is what piled up)
+--- server resumed
+--- caller gives up: frozen server, caller SIGKILLed 1s into a bounded (5s) tab list
+clients at 1s:
+66252 perl -MPOSIX=WNOHANG,setpgid -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC -e \012        my $bound = shift;\012        my ($signal, $kill_at, $result) = (0, 0, 0);\012        for my $entry ([HUP => 1], [INT => 2], [TERM => 15]) {\012          my ($name, $number) = @$entry;\012          $SIG{$name} = sub { $signal ||= $number };\012        }\012        my $pid = fork;\012        exit 127 unless defined $pid;\012        if (!$pid) {\012          $SIG{$_} = "DEFAULT" for qw(INT HUP TERM);\012          setpgid(0, 0);\012          exec @ARGV;\012          exit 127;\012        }\012        # Both sides establish the group before the parent can signal it.\012        setpgid($pid, $pid);\012        my $deadline = clock_gettime(CLOCK_MONOTONIC) + $bound;\012        while (1) {\012          if (!$kill_at && ($signal || clock_gettime(CLOCK_MONOTONIC) >= $deadline)) {\012            $result = $signal ? 128 + $signal : 124;\012            $kill_at = clock_gettime(CLOCK_MONOTONIC) + 0.2;\012            kill "TERM", -$pid;\012          }\012          my $done = waitpid $pid, WNOHANG;\012          if ($done == $pid) {\012            my $status = $?;\012            kill "KILL", -$pid if $kill_at;\012            exit($kill_at ? $result : ($status & 127) ? 128 + ($status & 127) : $status >> 8);\012          }\012          exit 127 if $done == -1;\012          if ($kill_at && clock_gettime(CLOCK_MONOTONIC) >= $kill_at) {\012            kill "KILL", -$pid;\012            waitpid $pid, 0;\012            exit $result;\012          }\012          select undef, undef, undef, 0.02;\012        }\012       -- 5 herdr tab list --session fm-lab-nmto-34002-4969
+66257 herdr tab list --session fm-lab-nmto-34002-4969
+caller 66153 SIGKILLed
+clients at 7s:
+(none - orphaned client was killed by its watchdog)
+--- server resumed

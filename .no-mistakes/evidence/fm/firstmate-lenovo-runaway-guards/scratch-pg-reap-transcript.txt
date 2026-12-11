@@ -1,0 +1,19 @@
+Two real scratch Postgres servers running under /tmp:
+ 8213 /opt/homebrew/Cellar/postgresql@18/18.3/bin/postgres -D /tmp/fm-pgtask-nm1/pg -p 55471 -k /tmp/fm-pgtask-nm1/pg -c listen_addresses=
+ 8401 /opt/homebrew/Cellar/postgresql@18/18.3/bin/postgres -D /tmp/fm-pgother-nm1/pg -p 55472 -k /tmp/fm-pgother-nm1/pg -c listen_addresses=
+task server answers: PostgreSQL 18.3 (Homebrew) on aarch64-a
+
+$ fm-scratch-pg-reap.sh pgtask-nm1 /fake/state/pgtask-nm1.inbox /tmp/fm-pgtask-nm1
+stopped scratch Postgres 8213 for task pgtask-nm1 and removed its data directory /private/tmp/fm-pgtask-nm1/pg
+exit=0
+
+After:
+task data dir /tmp/fm-pgtask-nm1/pg removed
+ 8401 /opt/homebrew/Cellar/postgresql@18/18.3/bin/postgres -D /tmp/fm-pgother-nm1/pg -p 55472 -k /tmp/fm-pgother-nm1/pg -c listen_addresses=
+other task server still answers
+psql: error: connection to server on socket "/tmp/fm-pgtask-nm1/pg/.s.PGSQL.55471" failed: No such file or directory
+
+Adversarial: reaping a different task id with no task tmp must not touch the other server
+$ fm-scratch-pg-reap.sh someone-else /fake/state/someone-else.inbox
+exit=0 (no output = nothing stopped)
+other task server still answers

@@ -1,0 +1,60 @@
+Fixture groups before sweep (FM_RUNAWAY_TEST_SECONDS=5):
+68766 68766       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python manage.py test marketing_consent notifications --par
+68769 68769       00:29 bash -c cd /tmp/fmtest.MORP/proj && python3 manage.py test business; true
+68771 68771       00:29 bash -c {run-worktree}/bin/fm-bounded-run.sh --timeout 7200 -- python3 manage.py
+68774 68774       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python agent.py fix the failing pytest in notifications; ru
+68776 68776       00:29 bash -c tail -f /tmp/fmtest.MORP/fix-vitest-flake/launch-brief.md; true
+68779 68779       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python agent.py rule 9: wrap tests in fm-bounded-run.sh --s
+68781 68781       00:29 /Applications/Xcode.app/Contents/Developer/usr/bin/make test
+68782 68782       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -W ignore manage.py test warnopt
+68791 68771       00:29 bash {run-worktree}/bin/fm-bounded-run.sh --timeout 7200 -- python3 manage.py te
+68792 68776       00:29 tail -f /tmp/fmtest.MORP/fix-vitest-flake/launch-brief.md
+68793 68769       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python manage.py test business
+68817 68781       00:29 sleep 100000
+68822 68822       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python manage.py test underagent
+68824 68824       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python manage.py test x
+68828 68782       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -Wignore -c from multiprocessing.resource_tracker im
+68830 68782       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -Wignore -c from multiprocessing.spawn import spawn_
+68832 68769       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.resource_tracker import main
+68834 68766       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.resource_tracker import main
+68836 68782       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -Wignore -c from multiprocessing.spawn import spawn_
+68837 68769       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.spawn import spawn_main; spa
+68838 68766       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.spawn import spawn_main; spa
+68840 68782       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -Wignore -c from multiprocessing.spawn import spawn_
+68841 68766       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.spawn import spawn_main; spa
+68842 68769       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.spawn import spawn_main; spa
+68845 68766       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.spawn import spawn_main; spa
+68846 68769       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.spawn import spawn_main; spa
+68861 68824       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.resource_tracker import main
+68862 68824       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.spawn import spawn_main; spa
+68864 68822       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.resource_tracker import main
+68865 68824       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.spawn import spawn_main; spa
+68870 68824       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.spawn import spawn_main; spa
+68908 68822       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.spawn import spawn_main; spa
+68910 68822       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.spawn import spawn_main; spa
+68913 68822       00:29 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.spawn import spawn_main; spa
+
+$ FM_RUNAWAY_TEST_SECONDS=5 bin/fm-runaway-test-sweep.sh
+fm-runaway-test-sweep: killed group 68766 (ran 29s, cap 5s): /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python manage.py test marketing_consent notification
+fm-runaway-test-sweep: killed group 68769 (ran 29s, cap 5s): bash -c cd /tmp/fmtest.MORP/proj && python3 manage.py test business; true
+fm-runaway-test-sweep: killed group 68781 (ran 29s, cap 5s): /Applications/Xcode.app/Contents/Developer/usr/bin/make test
+fm-runaway-test-sweep: killed group 68782 (ran 29s, cap 5s): /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -W ignore manage.py test warnopt
+fm-runaway-test-sweep: killed group 68822 (ran 29s, cap 5s): /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python manage.py test underagent
+exit=
+
+Fixture processes after sweep:
+68771 68771       00:31 bash -c {run-worktree}/bin/fm-bounded-run.sh --timeout 7200 -- python3 manage.py
+68774 68774       00:31 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python agent.py fix the failing pytest in notifications; ru
+68776 68776       00:31 bash -c tail -f /tmp/fmtest.MORP/fix-vitest-flake/launch-brief.md; true
+68779 68779       00:31 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python agent.py rule 9: wrap tests in fm-bounded-run.sh --s
+68791 68771       00:31 bash {run-worktree}/bin/fm-bounded-run.sh --timeout 7200 -- python3 manage.py te
+68792 68776       00:31 tail -f /tmp/fmtest.MORP/fix-vitest-flake/launch-brief.md
+68822 68822       00:31 <defunct>
+68824 68824       00:31 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python manage.py test x
+68861 68824       00:31 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.resource_tracker import main
+68862 68824       00:31 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.spawn import spawn_main; spa
+68865 68824       00:31 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.spawn import spawn_main; spa
+68870 68824       00:31 /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python -c from multiprocessing.spawn import spawn_main; spa
+
+Unrelated real run left untouched:
+75725 03:41 bash scripts/run-release-tests.sh

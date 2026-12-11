@@ -1,0 +1,41 @@
+$ fm-bounded-run.sh --timeout 5 -- python3 fake_suite.py  (runner + 4 parallel hung workers)
+fm-bounded-run: TIMEOUT: python3 ran past its 5s limit; its whole process group was killed
+exit=124 elapsed=5s
+pids recorded:
+runner.54198
+worker.54202
+worker.54203
+worker.54204
+worker.54205
+dead 54198
+dead 54202
+dead 54203
+dead 54204
+dead 54205
+
+$ fm-bounded-run.sh --timeout 30 -- sh -c "exit 7"
+exit=7
+
+$ fm-bounded-run.sh -- sh -c "(sleep 20 & echo $! > helper.pid); exit 0"   (same-group background helper)
+exit=0
+helper 55225 still alive after normal exit (no post-exit reap)
+
+$ fm-bounded-run.sh --timeout abc -- true
+fm-bounded-run: the limit must be a positive integer (timeout=abc)
+exit=125
+$ fm-bounded-run.sh --grace 3 -- true
+Run one test, build, or validation command under a hard wall-clock limit.
+
+Usage:
+  fm-bounded-run.sh [--timeout <seconds>] -- <command> [args...]
+exit=125
+$ FM_BOUNDED_RUN_TIMEOUT=2 fm-bounded-run.sh -- sleep 30
+fm-bounded-run: TIMEOUT: sleep ran past its 2s limit; its whole process group was killed
+exit=124 elapsed=3s
+$ fm-bounded-run.sh --timeout 600 -- python3 fake_suite.py &  then kill -9 the wrapper (abandoned run)
+wrapper 56088 SIGKILLed
+dead runner.56096
+dead worker.56110
+dead worker.56112
+dead worker.56113
+dead worker.56117

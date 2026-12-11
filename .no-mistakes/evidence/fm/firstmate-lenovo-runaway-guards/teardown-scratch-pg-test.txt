@@ -1,0 +1,1 @@
+ok - teardown stops and removes only its own task's scratch Postgres servers under /tmp

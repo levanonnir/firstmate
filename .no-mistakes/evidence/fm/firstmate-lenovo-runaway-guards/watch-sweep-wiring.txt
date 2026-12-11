@@ -1,0 +1,15 @@
+== ordinary (non-remote) lab home: watcher must NOT sweep
+watch exit=142
+(no sweep marker/log)
+fixture group 49041 (python3 manage.py test watchcase, age>5s) still alive
+
+== same home marked as remote second-mate (.fm-secondmate-parent route=remote)
+watch exit=0
+runaway-test-sweep.log:
+cut: /var/folders/dh/ks6tdqm57yv6p9d__x14m7y40000gn/T//fm-lab.UdiRP1/state/runaway-test-sweep.log: No such file or directory
+fixture STILL ALIVE
+(re-run of the remote-marked watcher; the previous run had woken on a one-shot rearm-resurface before reaching the sweep)
+runaway-test-sweep.log
+runaway-test-sweep.log:
+fm-runaway-test-sweep: killed group 49041 (ran 65s, cap 5s): /Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python manage.py test watchcase
+fixture group 49041 killed by the watcher-driven sweep
