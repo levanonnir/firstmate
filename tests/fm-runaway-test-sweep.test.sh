@@ -34,9 +34,10 @@ cat > "$SHIM/ps" <<EOF
 EOF
 chmod +x "$SHIM/ps"
 
-# One stand-in for every test command and agent: it starts a child in its own
-# group, records the child's pid, and waits.
-for name in pytest manage.py agent; do
+# One stand-in for every test command, wrapper, and agent: it starts a child
+# in its own group, records the child's pid, and waits. Run by name, each shows
+# up in ps as `bash <path>/<name> <args>`, the shape a real script runner has.
+for name in pytest manage.py agent npm pnpm make tox coverage python3; do
   printf '#!/bin/bash\nsleep 300 &\necho $! > "$CHILD_FILE"\nwait\n' > "$BIN/$name"
   chmod +x "$BIN/$name"
 done
@@ -87,30 +88,63 @@ gone_within() { # <pid> <seconds>
   return 1
 }
 
+# Groups the sweep must kill once over age, as `<name> <exec-path> <argv...>`
+# for start_group, one per line with fields separated by |.
+KILLED="old_pytest|/bin/bash|bash|$BIN/pytest
+framework_python|/bin/bash|Python|$BIN/manage.py|test
+shell_manage|/bin/bash|bash|-c|$BIN/manage.py test notifications; true
+shell_login_pnpm|/bin/bash|bash|-c|-l|cd /tmp && $BIN/pnpm test; true
+npm_test|$BIN/npm|$BIN/npm|test
+pnpm_run_e2e|$BIN/pnpm|$BIN/pnpm|run|test:e2e
+make_test|$BIN/make|$BIN/make|-C|/tmp|test
+tox|$BIN/tox|$BIN/tox
+coverage_manage|$BIN/coverage|$BIN/coverage|run|manage.py|test
+python_w_manage|$BIN/python3|$BIN/python3|-W|ignore|manage.py|test
+python_x_pytest|$BIN/python3|$BIN/python3|-X|dev|-m|pytest"
+
+# Old groups the sweep must leave alone.
+SURVIVORS="mentions_pytest|/bin/bash|bash|$BIN/agent|fix the failing pytest in notifications
+vitest_path|/bin/bash|bash|-c|sleep 300; cat $TMP_ROOT/fix-vitest-flake/launch-brief.md
+npm_install|$BIN/npm|$BIN/npm|install
+parent_mentions_wrapper|/bin/bash|bash|$BIN/parent|run tests via fm-bounded-run.sh -- pytest
+bounded|/bin/bash|bash|$ROOT/bin/fm-bounded-run.sh|--timeout|300|--|$BIN/pytest
+shell_bounded|/bin/bash|bash|-c|$ROOT/bin/fm-bounded-run.sh --timeout 300 -- $BIN/pytest; true"
+
+start_table() { # <table>
+  local line
+  local -a argv
+  while IFS= read -r line; do
+    IFS='|' read -r -a argv <<< "$line"
+    start_group "${argv[@]}"
+  done <<< "$1"
+}
+
+names_of() { # <table>
+  local line
+  while IFS= read -r line; do printf '%s\n' "${line%%|*}"; done <<< "$1"
+}
+
 test_sweep_kills_only_over_age_unbounded_test_groups() {
-  local out name pid inner bounded_inner
-  start_group old_pytest /bin/bash bash "$BIN/pytest"
-  start_group framework_python /bin/bash Python "$BIN/manage.py" test
-  start_group mentions_pytest /bin/bash bash "$BIN/agent" "fix the failing pytest in notifications"
-  start_group vitest_path /bin/bash bash -c "sleep 300; cat $TMP_ROOT/fix-vitest-flake/launch-brief.md"
-  start_group parent_mentions_wrapper /bin/bash bash "$BIN/parent" "run tests via fm-bounded-run.sh -- pytest"
-  start_group bounded /bin/bash bash "$ROOT/bin/fm-bounded-run.sh" --timeout 300 -- "$BIN/pytest"
-  for name in old_pytest framework_python mentions_pytest parent_mentions_wrapper; do
+  local out name pid inner
+  start_table "$KILLED"
+  start_table "$SURVIVORS"
+  for name in $(names_of "$KILLED") $(names_of "$SURVIVORS"); do
+    case "$name" in vitest_path) continue ;; esac
     wait_for "$TMP_ROOT/$name.child"
   done
   wait_for "$TMP_ROOT/parent_mentions_wrapper.child.inner"
   inner=$(cat "$TMP_ROOT/parent_mentions_wrapper.child")
   echo "$inner" >> "$PIDS"
-  wait_for "$TMP_ROOT/bounded.child"
-  bounded_inner=$(ps -o pgid= -p "$(cat "$TMP_ROOT/bounded.child")" | tr -d ' ')
-  echo "$bounded_inner" >> "$PIDS"
+  for name in bounded shell_bounded; do
+    ps -o pgid= -p "$(cat "$TMP_ROOT/$name.child")" | tr -d ' ' >> "$PIDS"
+  done
   sleep 4
   start_group young_pytest /bin/bash bash "$BIN/pytest"
   wait_for "$TMP_ROOT/young_pytest.child"
 
   out=$(PATH="$SHIM:$PATH" FM_RUNAWAY_TEST_SECONDS=3 "$SWEEP" 2>&1) || fail "the sweep failed: $out"
 
-  for name in old_pytest framework_python; do
+  for name in $(names_of "$KILLED"); do
     pid=$(cat "$TMP_ROOT/$name.pid")
     gone_within "$pid" 5 || fail "the over-age $name group leader survived the sweep"
     gone_within "$(cat "$TMP_ROOT/$name.child")" 5 || fail "a child of the over-age $name group survived the sweep"
@@ -119,12 +153,12 @@ test_sweep_kills_only_over_age_unbounded_test_groups() {
   gone_within "$inner" 5 || fail "a pytest group under an agent whose argv only mentions fm-bounded-run.sh survived"
   gone_within "$(cat "$TMP_ROOT/parent_mentions_wrapper.child.inner")" 5 || fail "that pytest group's child survived"
 
-  for name in young_pytest mentions_pytest vitest_path parent_mentions_wrapper bounded; do
+  for name in young_pytest $(names_of "$SURVIVORS"); do
     alive "$(cat "$TMP_ROOT/$name.pid")" || fail "the sweep killed the $name group it must leave alone"
+    case "$name" in vitest_path|parent_mentions_wrapper) continue ;; esac
+    alive "$(cat "$TMP_ROOT/$name.child")" || fail "the sweep killed a child of the $name group"
   done
-  alive "$(cat "$TMP_ROOT/bounded.child")" || fail "the sweep killed a test run already under fm-bounded-run.sh"
-  alive "$(cat "$TMP_ROOT/mentions_pytest.child")" || fail "the sweep killed a child of an agent that only mentions pytest"
-  pass "the sweep kills over-age unbounded test groups whole and leaves young, bounded, and merely-mentioning groups alone"
+  pass "the sweep kills over-age unbounded test groups, wrapped runners included, whole and leaves young, bounded, and merely-mentioning groups alone"
 }
 
 test_rejects_an_invalid_cap() {

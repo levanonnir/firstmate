@@ -13,12 +13,15 @@
 # A target is a process group whose leader belongs to this user, has run for at
 # least FM_RUNAWAY_TEST_SECONDS (default 3600, the fm-bounded-run.sh default),
 # and is a test command in command position:
-#   - the leader's argv[0], or the first non-option word after a launcher
-#     (python, Python, node, npx, pnpm, yarn, bun, bunx, uv, poetry, pipenv, or
-#     a shell running a script file), has basename pytest, py.test, vitest, or
+#   - the leader's argv[0], or the first word after launchers (python, Python,
+#     node, npx, bun, bunx, uv, poetry, pipenv, coverage, or a shell running a
+#     script file), their options (-W, -X, -C, and -f with their values), and a
+#     following `run` or `exec`, has basename pytest, py.test, vitest, tox, or
 #     run-release-tests.sh, or is manage.py or playwright followed by `test`;
-#   - for a shell leader running `-c <script>`, a script word (quotes and
-#     shell operators stripped) satisfies the same basename rule.
+#   - or that word is npm, pnpm, or yarn followed by `test` or by `run test*`,
+#     or make followed by a `test*` target;
+#   - for a shell leader running `-c <script>`, any script word (quotes and
+#     shell operators stripped) starts such a command.
 # A token anywhere else in an argument, a path component, or an agent's
 # launch brief never matches.
 #
@@ -50,13 +53,31 @@ function secs(e,   d, n, p, t, i) {
 }
 function is_shell(b) { sub(/^-/, "", b); return b ~ /^(sh|bash|zsh|dash)$/ }
 function is_launcher(b) {
-  return b ~ /^(python|Python)[0-9.]*$/ || b ~ /^(node|npx|pnpm|yarn|bun|bunx|uv|poetry|pipenv)$/ || is_shell(b)
+  return b ~ /^(python|Python)[0-9.]*$/ || b ~ /^(node|npx|bun|bunx|uv|poetry|pipenv|coverage)$/ || is_shell(b)
+}
+function skip_opts(w, n, i) {
+  while (i <= n && w[i] ~ /^-/) i += (w[i] ~ /^-[WXCf]$/) ? 2 : 1
+  return i
 }
 function test_at(w, n, i,   b) {
-  if (i > n) return 0
-  b = base(w[i])
-  if (b == "pytest" || b == "py.test" || b == "vitest" || b == "run-release-tests.sh") return 1
-  return (b == "manage.py" || b == "playwright") && i < n && w[i + 1] == "test"
+  for (;;) {
+    i = skip_opts(w, n, i)
+    if (i > n) return 0
+    b = base(w[i])
+    if (!is_launcher(b)) break
+    i++
+    if (w[i] == "run" || w[i] == "exec") i++
+  }
+  if (b == "pytest" || b == "py.test" || b == "vitest" || b == "tox" || b == "run-release-tests.sh") return 1
+  if (b == "manage.py" || b == "playwright") return i < n && w[i + 1] == "test"
+  if (b == "npm" || b == "pnpm" || b == "yarn") {
+    i = skip_opts(w, n, i + 1)
+    if (w[i] == "test" || (w[i] == "run" && w[i + 1] ~ /^test/)) return 1
+    if (w[i] == "exec" || w[i] == "dlx") i++
+    return i <= n && test_at(w, n, i)
+  }
+  if (b == "make") { i = skip_opts(w, n, i + 1); return i <= n && w[i] ~ /^test/ }
+  return 0
 }
 function shell_script(a,   n, w, i, s) {
   n = split(a, w, /[ \t]+/)
@@ -73,13 +94,11 @@ function is_test(a,   n, w, i, s) {
     if (s != "") {
       gsub(/\\012/, " ", s); gsub(/[\047"`()?{}]/, " ", s); gsub(/[;&|<>]/, " ", s)
       n = split(s, w, /[ \t]+/)
-      for (i = 1; i <= n; i++) if (w[i] != "" && test_at(w, n, i)) return 1
+      for (i = 1; i <= n; i++) if (w[i] != "" && w[i] !~ /^-/ && test_at(w, n, i)) return 1
       return 0
     }
   }
-  i = 1
-  while (i <= n && (is_launcher(base(w[i])) || w[i] ~ /^-/ || w[i] == "run" || w[i] == "exec")) i++
-  return test_at(w, n, i)
+  return test_at(w, n, 1)
 }
 function is_bounded_run(a,   n, w, i) {
   n = split(a, w, /[ \t]+/)
