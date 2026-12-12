@@ -519,9 +519,11 @@ SH
 
 # make_fake_herdr_deadly_read <fakebin> <live-pane> <kill-pane>: like
 # make_fake_herdr, but `pane get <kill-pane>` KILLs the shell running the
-# endpoint read. The read's shell is the fake's grandparent (fm_backend_herdr_cli's
-# stderr-capture subshell sits in between), so the fake walks one /proc hop
-# above $PPID. This is the digest-death shape: a per-task herdr liveness
+# endpoint read. The read's shell is the `bash -c` whose fourth argument is the
+# sourced bin/fm-backend.sh; the herdr adapter's capture subshells and its CLI
+# timeout wrapper sit between it and the fake, so the fake walks /proc up to
+# the topmost such ancestor (its forked subshells share that argv) rather than
+# a fixed hop count. This is the digest-death shape: a per-task herdr liveness
 # read whose process died mid-read, which used to take the whole
 # session-start digest with it.
 make_fake_herdr_deadly_read() {
@@ -531,8 +533,14 @@ make_fake_herdr_deadly_read() {
 set -u
 if [ "\${1:-}" = pane ] && [ "\${2:-}" = get ]; then
   if [ "\${3:-}" = "$killpane" ]; then
-    read_shell=\$(sed 's/^[^)]*) //' /proc/\$PPID/stat 2>/dev/null | awk '{print \$2}')
-    kill -KILL "\$read_shell" 2>/dev/null
+    p=\$PPID read_shell=
+    while [ -r "/proc/\$p/stat" ] && [ "\$p" -gt 1 ]; do
+      case "\$(tr '\\0' '\\n' < "/proc/\$p/cmdline" 2>/dev/null | sed -n 5p)" in
+        */fm-backend.sh) read_shell=\$p ;;
+      esac
+      p=\$(sed 's/^[^)]*) //' "/proc/\$p/stat" 2>/dev/null | awk '{print \$2}')
+    done
+    [ -n "\$read_shell" ] && kill -KILL "\$read_shell" 2>/dev/null
     exit 0
   fi
   [ "\${3:-}" = "$live" ] && exit 0
