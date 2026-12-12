@@ -37,6 +37,9 @@
 #       but inactive parent handlers stay disabled. If the caller continues,
 #       it returns 128+n.
 #       Its deadline and cleanup grace use a monotonic clock.
+#       The command sees FM_RUN_TIMED_DEADLINE, this bound's deadline in epoch
+#       seconds (empty when `date` is unavailable); it runs in the process
+#       group that bound kills.
 #
 #   fm_exec_timed <seconds> <grace-seconds> <command> [args...]
 #       Replaces the calling shell with the bounded command, so it must be the
@@ -232,12 +235,15 @@ fm_run_external_timeout() {
 }
 
 fm_run_timed() {  # <seconds> <command...>
-  local seconds=$1 timeout_path
+  local seconds=$1 timeout_path deadline
   shift
+  # No clock on PATH leaves the marker empty: no enclosing bound is claimed.
+  deadline=$(date +%s 2>/dev/null) || deadline=
+  case "$deadline" in ''|*[!0-9]*) deadline= ;; *) deadline=$((deadline + seconds)) ;; esac
   case "$(fm_timeout_mechanism)" in
     timeout|gtimeout)
       timeout_path=$(fm_external_timeout_path) || return 127
-      fm_run_external_timeout "$timeout_path" "$seconds" "$@"
+      FM_RUN_TIMED_DEADLINE=$deadline fm_run_external_timeout "$timeout_path" "$seconds" "$@"
       ;;
     perl)
       local saved_traps='' caller_trap signal runner_pid='' interrupted='' runner_rc monitor_was_on=0
@@ -259,7 +265,7 @@ $caller_trap"
       trap 'interrupted=TERM; [ -z "$runner_pid" ] || kill -TERM "$runner_pid" 2>/dev/null || true' TERM
       case $- in *m*) monitor_was_on=1 ;; esac
       set -m
-      perl -MPOSIX=WNOHANG,setpgid -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC -e '
+      FM_RUN_TIMED_DEADLINE=$deadline perl -MPOSIX=WNOHANG,setpgid -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC -e '
         my $bound = shift;
         my ($signal, $kill_at, $result) = (0, 0, 0);
         for my $entry ([HUP => 1], [INT => 2], [TERM => 15]) {
@@ -316,7 +322,7 @@ $caller_trap"
       esac
       return "$runner_rc"
       ;;
-    bash) fm_run_bash_timeout "$seconds" "$@" ;;
+    bash) FM_RUN_TIMED_DEADLINE=$deadline fm_run_bash_timeout "$seconds" "$@" ;;
     *) return 124 ;;
   esac
 }

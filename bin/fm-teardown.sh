@@ -325,6 +325,15 @@
 #     root still exists, so the account's healthy LaunchAgent worker and every
 #     live remote secondmate worker are out of scope. Best effort: a sweep
 #     failure never blocks this teardown.
+#   Fix 4 - stop scratch Postgres servers. A postmaster runs from its data
+#     directory, so one a worker started under /tmp outside the task copy
+#     escapes Fix 2 and holds memory on hosts whose /tmp is RAM-backed. Just
+#     before Fix 2, bin/fm-scratch-pg-reap.sh stops this ship or scout task's
+#     own servers - data under the task's tasktmp, or, on Linux, carrying
+#     this task's exact FM_TASK_ID and FM_TASK_INBOX in its environment - and
+#     removes their data directories; it owns that ownership rule and never
+#     touches another task's or a system database. Best effort: a sweep
+#     failure never blocks this teardown.
 # After Fix 1 and Fix 2, when config/pipeline-spend opts this home in, a ship
 # task whose local copy this teardown owns has its no-mistakes pipeline spend
 # recorded by bin/fm-pipeline-spend.sh, which owns the attribution and the
@@ -4005,6 +4014,12 @@ if [ "$BACKEND" = herdr ]; then
     echo "error: herdr pane $T for $ID is not confirmed gone after its close was refused, skipped, or failed; retaining every durable task record - rerun teardown once the close can run under the session lock" >&2
     exit 1
   fi
+fi
+
+# Fix 4 (see script header): the task's own scratch Postgres servers.
+if [ "$KIND" != secondmate ]; then
+  TASK_STATE_REAL=$(cd "$STATE" 2>/dev/null && pwd -P) || TASK_STATE_REAL=$STATE
+  "$SCRIPT_DIR/fm-scratch-pg-reap.sh" "$ID" "$TASK_STATE_REAL/$ID.inbox" "$TASK_TMP" >&2 || true
 fi
 
 if [ "$KIND" != secondmate ] && teardown_owns_worktree; then

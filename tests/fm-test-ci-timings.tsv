@@ -7,6 +7,8 @@
 # Split-file weights for fm-watch-triage-busy, fm-captain-hold-teardown, and the
 # reduced watch-triage/captain-hold parents are proportional splits of those
 # parent measurements, pending a refresh from green CI.
+# fm-bounded-run, fm-runaway-test-sweep, and fm-scratch-pg-reap carry
+# provisional macOS arm64 local maxima (2026-12-12), pending an Ubuntu CI refresh.
 path	duration_ms
 tests/fm-afk-contract.test.sh	13161
 tests/fm-afk-inject-e2e.test.sh	41468
@@ -65,6 +67,7 @@ tests/fm-bearings-board.test.sh	49868
 tests/fm-bearings-snapshot.test.sh	201764
 tests/fm-bootstrap-network-parallel.test.sh	82101
 tests/fm-bootstrap.test.sh	142583
+tests/fm-bounded-run.test.sh	3612
 tests/fm-branch-supervision.test.sh	31324
 tests/fm-brief.test.sh	13895
 tests/fm-busy-adapter-wiring.test.sh	146475
@@ -246,6 +249,8 @@ tests/fm-review-check.test.sh	1957
 tests/fm-review-diff.test.sh	19599
 tests/fm-rovo-harness.test.sh	19298
 tests/fm-rovo-signals-live-e2e.test.sh	188
+tests/fm-runaway-test-sweep.test.sh	5776
+tests/fm-scratch-pg-reap.test.sh	61705
 tests/fm-secondmate-busy-contract-live-e2e.test.sh	6458
 tests/fm-secondmate-harness.test.sh	254330
 tests/fm-secondmate-lifecycle-e2e.test.sh	16339

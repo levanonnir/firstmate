@@ -659,6 +659,11 @@ Workspace and tab ids support verification and cleanup but are not inferred from
 The adapter starts and polls a named server before workspace, tab, pane, or agent calls.
 Every Herdr invocation goes through `fm_backend_herdr_cli`, which sets the environment and passes an explicit trailing `--session <name>`.
 An environment variable alone is not reliable when another Herdr server is running.
+Every call except the long-lived `server` launch runs under a hard bound of `FM_BACKEND_HERDR_CLI_TIMEOUT` seconds, 30 by default.
+A separate watchdog process enforces the bound and kills the call's whole process group, so a client stuck on an overloaded server cannot outlive it even when its caller gives up or its SSH session drops.
+A call that hits the bound fails with exit 124 and a stderr line naming the subcommand.
+A call made inside a shorter enclosing `fm_run_timed` bound skips its own watchdog and runs in that bound's process group, so the enclosing bound's kill reaches it.
+The [`fm_backend_herdr_run` header](../bin/backends/herdr.sh) owns the details.
 
 When the selected named server is not running, the adapter launches it without these inherited values:
 
