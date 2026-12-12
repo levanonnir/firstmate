@@ -571,6 +571,24 @@ SH
   chmod +x "$fakebin/herdr"
 }
 
+# stray_fake_herdr_after <fakebin> <seconds>: print how many fake herdr
+# processes are still running, polling up to <seconds> for them to end. Each
+# herdr call runs under its own CLI bound (fm_backend_herdr_run,
+# FM_BACKEND_HERDR_CLI_TIMEOUT) in a process group of its own. With the
+# timeout/gtimeout mechanism the outer endpoint bound cannot signal that group
+# (bin/fm-timeout-lib.sh: that fallback does not track its owner), so a hung
+# call ends at its own CLI bound rather than with the endpoint read.
+stray_fake_herdr_after() {
+  local fakebin=$1 seconds=$2 stray i=0
+  while :; do
+    stray=$(pgrep -f "$fakebin/herdr" 2>/dev/null | wc -l | tr -d ' ')
+    [ "$stray" -eq 0 ] || [ "$i" -ge $((seconds * 10)) ] && break
+    i=$((i + 1))
+    sleep 0.1
+  done
+  printf '%s\n' "$stray"
+}
+
 # run_session_start <home> <root> <path>
 # Drop every harness env marker from bin/fm-harness.sh detect_own so the
 # surrounding interactive shell cannot leak past the suite's fake ps harness.
@@ -1537,7 +1555,9 @@ EOF
   # The same fake hangs the side-band home summary before the endpoint section.
   # Bound that unrelated refresh at 5s instead of paying its production 60s;
   # the endpoint's own 2s bound and descendant-cleanup assertions stay real.
-  out=$(FM_HOME_SUMMARY_TIMEOUT=5 FM_SESSION_START_ENDPOINT_TIMEOUT=2 \
+  # The herdr CLI bound sits just above the endpoint bound, so the endpoint
+  # bound fires first and the hung herdr call still ends within seconds.
+  out=$(FM_HOME_SUMMARY_TIMEOUT=5 FM_SESSION_START_ENDPOINT_TIMEOUT=2 FM_BACKEND_HERDR_CLI_TIMEOUT=3 \
     run_session_start "$home" "$root" "$fakebin:$BASE_PATH") || status=$?
 
   expect_code 0 "$status" "a hung endpoint read must not fail the digest"
@@ -1551,7 +1571,7 @@ EOF
   assert_not_contains "$out" "STARTUP TRUNCATED - SESSION START" \
     "a bounded endpoint-read hang raised the whole-digest truncation banner"
 
-  stray=$(pgrep -f "$fakebin/herdr" 2>/dev/null | wc -l | tr -d ' ')
+  stray=$(stray_fake_herdr_after "$fakebin" 5)
   [ "$stray" -eq 0 ] || fail "the per-task read bound left $stray hung herdr process(es) behind"
 
   pass "a hung per-task endpoint read hits its configured bound, reports the task, and leaves nothing stuck"
@@ -1571,8 +1591,9 @@ EOF
   printf 'window=sess:p-live\nkind=ship\nbackend=herdr\n' > "$home/state/task-z-live.meta"
 
   # Only the unrelated summary gets a shorter fixture budget. The invalid
-  # endpoint value must still fall back to the real 10s production bound.
-  out=$(FM_HOME_SUMMARY_TIMEOUT=5 FM_SESSION_START_ENDPOINT_TIMEOUT=00 \
+  # endpoint value must still fall back to the real 10s production bound. The
+  # herdr CLI bound sits just above it, so that bound fires first.
+  out=$(FM_HOME_SUMMARY_TIMEOUT=5 FM_SESSION_START_ENDPOINT_TIMEOUT=00 FM_BACKEND_HERDR_CLI_TIMEOUT=11 \
     run_session_start "$home" "$root" "$fakebin:$BASE_PATH") || status=$?
 
   expect_code 0 "$status" "a padded-zero per-read bound must not fail the digest"
@@ -1582,7 +1603,7 @@ EOF
   assert_contains "$out" "$(printf '\nCONTEXT\n')" \
     "a padded-zero bound cost the digest its context section"
 
-  stray=$(pgrep -f "$fakebin/herdr" 2>/dev/null | wc -l | tr -d ' ')
+  stray=$(stray_fake_herdr_after "$fakebin" 13)
   [ "$stray" -eq 0 ] || fail "the fallback bound left $stray hung herdr process(es) behind"
 
   pass "a padded-zero per-read bound falls back to the 10s default instead of removing the bound"
