@@ -381,10 +381,25 @@ fm_backend_herdr_workspace_label() {
 # abandoned remote `herdr tab list` polls used to pile up. A call that hits the
 # bound fails with 124 and one stderr line naming the subcommand. Every herdr
 # invocation in this adapter goes through here except the long-lived `server`.
+# A call made inside an enclosing fm_run_timed bound (FM_RUN_TIMED_DEADLINE,
+# exported by bin/fm-timeout-lib.sh) whose deadline is still ahead and no later
+# than this bound runs herdr directly in that bound's process group: a second
+# watchdog would move herdr into a group of its own, out of reach of the
+# enclosing bound's kill.
 FM_BACKEND_HERDR_CLI_TIMEOUT_DEFAULT=30
 fm_backend_herdr_run() {  # <bin> <herdr-args...>
-  local bound=${FM_BACKEND_HERDR_CLI_TIMEOUT:-$FM_BACKEND_HERDR_CLI_TIMEOUT_DEFAULT} rc=0
+  local bound=${FM_BACKEND_HERDR_CLI_TIMEOUT:-$FM_BACKEND_HERDR_CLI_TIMEOUT_DEFAULT} rc=0 now
   case "$bound" in ''|*[!0-9]*|0*) bound=$FM_BACKEND_HERDR_CLI_TIMEOUT_DEFAULT ;; esac
+  case "${FM_RUN_TIMED_DEADLINE:-}" in
+    ''|*[!0-9]*) ;;
+    *)
+      now=$(date +%s 2>/dev/null) || now=
+      if [ -n "$now" ] && [ "$FM_RUN_TIMED_DEADLINE" -gt "$now" ] && [ "$FM_RUN_TIMED_DEADLINE" -le $((now + bound)) ]; then
+        "$@"
+        return
+      fi
+      ;;
+  esac
   fm_run_timed "$bound" "$@" || rc=$?
   if [ "$rc" -eq 124 ]; then
     printf 'error: herdr %s did not answer within %ss; its process group was killed (FM_BACKEND_HERDR_CLI_TIMEOUT)\n' \

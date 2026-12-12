@@ -425,6 +425,56 @@ SH
   pass "fm_backend_herdr_cli: a hung call is killed at FM_BACKEND_HERDR_CLI_TIMEOUT, even after its caller dies"
 }
 
+# A herdr call made inside a shorter enclosing fm_run_timed bound (the 10s
+# session-start endpoint read is the production case) must end with that bound:
+# right after the enclosing call returns, the hung client is gone. A second,
+# longer watchdog of its own would move herdr into a process group the
+# enclosing kill cannot reach. Inside an enclosing bound longer than its own,
+# the call keeps FM_BACKEND_HERDR_CLI_TIMEOUT. (No enclosing bound at all is
+# covered by the case above.)
+test_cli_bound_yields_to_a_shorter_enclosing_bound() {
+  local dir fb status start elapsed hung i
+  dir="$TMP_ROOT/cli-bound-nested"; fb="$dir/fakebin"; mkdir -p "$fb"
+  cat > "$fb/herdr" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$$" > "$FM_FAKE_HERDR_PIDFILE"
+exec sleep 300
+SH
+  chmod +x "$fb/herdr"
+  # shellcheck disable=SC2016  # Expanded by the bounded child shells.
+  local nested='. "$0/bin/fm-timeout-lib.sh"; fm_run_timed "$1" bash -c ". \"\$0/bin/backends/herdr.sh\"; fm_backend_herdr_cli fmtest tab list" "$0"'
+
+  start=$(date +%s)
+  PATH="$fb:$PATH" FM_BACKEND_HERDR_CLI_TIMEOUT=30 FM_FAKE_HERDR_PIDFILE="$dir/short.pid" \
+    bash -c "$nested" "$ROOT" 2 >/dev/null 2>&1
+  status=$?
+  elapsed=$(( $(date +%s) - start ))
+  assert_equals "$status" 124 "the enclosing 2s bound should report the hung herdr call"
+  [ "$elapsed" -lt 10 ] || fail "a herdr call held a 2s enclosing bound for ${elapsed}s"
+  hung=$(cat "$dir/short.pid" 2>/dev/null || true)
+  [ -n "$hung" ] || fail "the fake herdr client never started under the enclosing bound"
+  if kill -0 "$hung" 2>/dev/null; then
+    kill -KILL "$hung" 2>/dev/null || true
+    fail "the enclosing 2s bound returned but left the hung herdr client $hung running"
+  fi
+
+  start=$(date +%s)
+  PATH="$fb:$PATH" FM_BACKEND_HERDR_CLI_TIMEOUT=1 FM_FAKE_HERDR_PIDFILE="$dir/long.pid" \
+    bash -c "$nested" "$ROOT" 60 >/dev/null 2>&1
+  status=$?
+  elapsed=$(( $(date +%s) - start ))
+  assert_equals "$status" 124 "inside a longer enclosing bound the herdr call should hit its own 1s bound"
+  [ "$elapsed" -lt 15 ] || fail "inside a 60s enclosing bound a hung herdr call ran ${elapsed}s past its 1s bound"
+  hung=$(cat "$dir/long.pid" 2>/dev/null || true)
+  [ -n "$hung" ] || fail "the fake herdr client never started under the longer enclosing bound"
+  for i in $(seq 1 50); do kill -0 "$hung" 2>/dev/null || break; sleep 0.1; done
+  if kill -0 "$hung" 2>/dev/null; then
+    kill -KILL "$hung" 2>/dev/null || true
+    fail "inside a longer enclosing bound the hung herdr client $hung outlived its own bound"
+  fi
+  pass "fm_backend_herdr_cli: a shorter enclosing fm_run_timed bound kills a hung call; a longer one leaves FM_BACKEND_HERDR_CLI_TIMEOUT in force"
+}
+
 # --- workspace_label: per-firstmate-HOME resolution (P3, herdr-sm-spaces-k4) -
 
 test_workspace_label_primary_home_no_marker() {
@@ -6581,6 +6631,7 @@ test_version_check_accepts_current_protocol
 test_version_check_refuses_old_protocol
 test_version_check_refuses_missing_herdr
 test_cli_bound_kills_a_hung_call_even_after_its_caller_dies
+test_cli_bound_yields_to_a_shorter_enclosing_bound
 test_workspace_label_primary_home_no_marker
 test_workspace_label_secondmate_home_uses_marker_id
 test_workspace_label_secondmate_marker_trims_whitespace
