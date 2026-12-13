@@ -133,6 +133,10 @@ A worker stops itself once its configured code root stops being a Firstmate chec
 `bin/fm-remote-job-reap-orphans.sh` clears any worker already left behind that way.
 It never touches a worker whose checkout still exists.
 
+A remote second mate's watcher also caps its workers' test runs.
+On its check cadence it runs [`bin/fm-runaway-test-sweep.sh`](../bin/fm-runaway-test-sweep.sh), which kills the whole process group of any test run older than `FM_RUNAWAY_TEST_SECONDS` (one hour by default) that is not already under `fm-bounded-run.sh`.
+The sweep's header owns what counts as a test run and what is never touched.
+
 ### What the remote account must provide
 
 - The remote account must provide the required toolchain, the selected worker runtime, the selected session backend, and credentials that work on that host.
@@ -720,6 +724,7 @@ The primary's no-mistakes version, configuration, and agent govern the run.
 - A remote worker's teardown cannot abort a run parked on the primary, because it looks only at the remote host's own gate.
   Abort it through `fm-gate-spool.sh nm --project <name> -- axi abort` from the worktree first.
 - Only the output the runner returns is visible to the worker; each stream is capped at 200,000 bytes.
+- Each request runs under a hard time limit that kills its whole process group and returns exit 124 with a `TIMEOUT` line; the worker reattaches with `axi run` ([`fm-gate-runner.sh` header](../bin/fm-gate-runner.sh) owns the limit).
 - `direct-PR` and `local-only` tasks are unaffected and never use the relay.
 - `forge=gerrit` is not supported: the relay refuses `axi sync`, which a Gerrit no-mistakes task needs to finish.
 - Worktrees and `refs/gate` refs under `state/gate-runner/` grow with each task branch and are not cleaned up; pruning them is a known follow-up.

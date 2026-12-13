@@ -616,6 +616,8 @@ window_label() {
 }
 
 # All per-window marker identities come from this shared owner.
+# shellcheck source=bin/fm-secondmate-parent-lib.sh
+. "$SCRIPT_DIR/fm-secondmate-parent-lib.sh"
 # shellcheck source=bin/fm-watch-key-lib.sh
 . "$SCRIPT_DIR/fm-watch-key-lib.sh"
 
@@ -3318,6 +3320,10 @@ unknown_alive_progressing() {  # <task>
   return "$rc"
 }
 
+remote_secondmate_home() {
+  fm_secondmate_parent_record_parse "$FM_HOME/.fm-secondmate-parent" && [ "$FM_SECONDMATE_PARENT_ROUTE" = remote ]
+}
+
 # Check and heartbeat cadence must survive actionable exits and restarts: the
 # watcher may be relaunched before in-memory counters reach their threshold on a
 # busy fleet. Persist the schedule as file mtimes instead.
@@ -4325,6 +4331,14 @@ while :; do
     triage_log "inactive-outcome reconciliation unavailable"
   fi
   watcher_checkpoint
+
+  # On a remote second-mate host, cap worker test runs that bypassed
+  # bin/fm-bounded-run.sh; bin/fm-runaway-test-sweep.sh owns the match and kill.
+  if [ "$(age_of "$STATE/.last-runaway-test-sweep")" -ge "$CHECK_INTERVAL" ] && remote_secondmate_home; then
+    touch "$STATE/.last-runaway-test-sweep"
+    "$SCRIPT_DIR/fm-runaway-test-sweep.sh" >> "$STATE/runaway-test-sweep.log" 2>&1 || true
+    watcher_checkpoint
+  fi
 
   # Slow per-task checks (firstmate writes these, e.g. a merged-PR poll).
   # Time-based via .last-check mtime so the cadence survives watcher restarts.

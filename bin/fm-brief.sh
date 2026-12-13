@@ -692,6 +692,15 @@ IFS= read -r -d '' SHARED_NO_CD_RULE <<'EOF' || true
 EOF
 SHARED_NO_CD_RULE=${SHARED_NO_CD_RULE%$'\n'}
 
+# One shared string keeps the ship and scout runaway-run rule identical.
+# /tmp/fm-<id> is the private per-task temp root bin/fm-spawn.sh creates and
+# bin/fm-teardown.sh reaps and removes; bin/fm-scratch-pg-reap.sh owns the
+# scratch Postgres cleanup this rule promises.
+SHARED_BOUNDED_RUN_RULE="9. Run every test suite, build, lint, or check command you start yourself through \`$FM_ROOT/bin/fm-bounded-run.sh -- <command>\`, in the foreground or the background; no-mistakes and gate commands are the exception, because they have their own reattach recovery.
+   At its limit (one hour by default; pass \`--timeout <seconds>\` before \`--\` for a run you know is longer) it kills the command's whole process group, parallel test workers included, and exits 124 with a \`fm-bounded-run: TIMEOUT\` line.
+   Put any scratch database you create, such as a Postgres data directory, under \`/tmp/fm-\$FM_TASK_ID/\` (your task's private temp directory), start it from your own task shell, and stop it when you finish with it; cleanup stops and deletes task-owned scratch Postgres servers still running under \`/tmp\`.
+   Pass this rule to every sub-agent you launch."
+
 if [ -n "$BASE_BRANCH" ]; then
   SETUP_BASE="You are in a disposable git worktree of $REPO, at a detached HEAD on a clean copy of its base branch.
 Base branch: $BASE_BRANCH"
@@ -740,6 +749,7 @@ $CREWMATE_PAUSE_INSTRUCTIONS
    Firstmate's reply normally writes that closing line at answer time; when a blocker or wait clears WITHOUT a firstmate reply, append \`resolved [at=<epoch>]: {how it cleared}\` yourself (same \`[key=<slug>]\` if you opened it with one) as you resume.
 $SHARED_INFRA_RULE
 $SHARED_NO_CD_RULE
+$SHARED_BOUNDED_RUN_RULE
 
 $WAIT_BLOCK$INBOX_SECTION
 
@@ -847,6 +857,7 @@ $ASK_USER_BLOCK
    Firstmate's reply normally writes that closing line at answer time; when a blocker or wait clears WITHOUT a firstmate reply, append \`resolved [at=<epoch>]: {how it cleared}\` yourself (same \`[key=<slug>]\` if you opened it with one) as you resume.
 $SHARED_INFRA_RULE
 $SHARED_NO_CD_RULE
+$SHARED_BOUNDED_RUN_RULE
 
 $WAIT_BLOCK$INBOX_SECTION
 

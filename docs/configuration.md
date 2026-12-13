@@ -1997,7 +1997,7 @@ Two optional, local, gitignored files let a remote second mate's no-mistakes val
   While it exists, `bin/fm-brief.sh` renders no-mistakes ship briefs with the relay command in place of the local `no-mistakes` setup and commands.
 
 Neither file is inherited into secondmate homes.
-`FM_GATE_RUNNER_INTERVAL` (poll seconds, default 20) and `FM_GATE_RUNNER_MAX` (concurrent requests, default 3) tune the runner, and [`bin/fm-gate-runner.sh`](../bin/fm-gate-runner.sh) owns the rest.
+`FM_GATE_RUNNER_INTERVAL` (poll seconds, default 20), `FM_GATE_RUNNER_MAX` (concurrent requests, default 3), and `FM_GATE_RUNNER_TIMEOUT` (hard per-request limit, default 3600 seconds) tune the runner, and [`bin/fm-gate-runner.sh`](../bin/fm-gate-runner.sh) owns the rest.
 
 ## Home brief include (config/brief-include.md)
 
@@ -3697,7 +3697,10 @@ FM_T3CODE_ORIGIN=       # optional T3 Code server origin for bin/fm-t3-mcp.mjs l
 FM_TRACE_CONTEXT=       # optional trace-context override; see "Trace context propagation"
 FM_TASK_ID=             # internal task-worker marker fm-spawn.sh delivers to ship and scout environments, never set by hand; bin/fm-test-run.sh refuses to execute in the repository primary checkout while it is set
 FM_TASK_INBOX=          # internal: absolute path of the task's steering inbox (state/<id>.inbox) that fm-spawn.sh exports into every ship, scout, and secondmate launch, never set by hand; the steering doorbell names "$FM_TASK_INBOX"
+FM_BOUNDED_RUN_TIMEOUT=3600   # seconds bin/fm-bounded-run.sh lets one worker test, build, lint, or check run go before killing its whole process group
+FM_RUNAWAY_TEST_SECONDS=3600  # seconds a worker test run not under bin/fm-bounded-run.sh may run on a remote second-mate host before the watcher's bin/fm-runaway-test-sweep.sh kills its whole process group
 HERDR_SESSION=default  # herdr-only: named session for normal backend ops; not enough for destructive cleanup (docs/herdr-backend.md)
+FM_BACKEND_HERDR_CLI_TIMEOUT=30  # herdr-only: seconds bounding each herdr CLI call except the long-lived server; a watchdog kills the call's process group at the bound even when its caller or SSH session is gone (docs/herdr-backend.md "Named server and session routing")
 FM_BACKEND_HERDR_SUBMIT_POLLS=6  # herdr-only: agent-state samples spread across each Enter attempt's budget when confirming a submit (docs/herdr-backend.md "Current transport behavior")
 FM_BACKEND_HERDR_SUBMIT_MIN_SLEEP=0.6  # herdr-only: minimum per-Enter confirmation budget before polling agent-state after an idle baseline
 FM_ZELLIJ_SESSION=firstmate  # zellij-only: named session for normal backend ops and test isolation (docs/zellij-backend.md)
